@@ -38,11 +38,11 @@ export default function OvertimeLogModal({ visible, jobId, onClose, onSuccess }:
           end_time: formatTime12h(endTime),
         },
       ]);
-      Alert.alert('Success', 'Overtime log added.');
+      Alert.alert('Success', 'Time Duration log added.');
       onSuccess?.();
       onClose();
     } catch (err: any) {
-      Alert.alert('Error', err?.message ?? 'Failed to add overtime log.');
+      Alert.alert('Error', err?.message ?? 'Failed to add time duration log.');
     } finally {
       setSubmitting(false);
     }
@@ -52,7 +52,7 @@ export default function OvertimeLogModal({ visible, jobId, onClose, onSuccess }:
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <Text style={styles.title}>Add Overtime Log</Text>
+          <Text style={styles.title}>Add Time Duration Log</Text>
 
           <View style={styles.row}>
             <Text style={styles.label}>Start Time</Text>
