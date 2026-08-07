@@ -371,8 +371,7 @@ export default function JobDetailScreen() {
 
 
             {/* Log Time Duration - Overtime */}
-            {(job.status === "arrived" ||
-            job.status === "started" || 
+            {(job.status === "started" || 
             job?.status === "in_progress") && (
               <TechCard label="Log Time Duration">
                 <TouchableOpacity>
