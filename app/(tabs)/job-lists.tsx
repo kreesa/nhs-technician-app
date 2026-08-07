@@ -1,21 +1,21 @@
-import React, { useEffect, useMemo, useState, useCallback } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-  Modal,
-  Pressable,
-  Platform,
-} from "react-native";
-import { router } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { router } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { TechBadge, TechButton, TechPageHeader } from "../src/components/ui";
 import { categoryApi, techJobApi } from "../src/services/api";
 import { AssignedJob, ServiceCategory } from "../src/types";
-import { TechButton, TechPageHeader, TechBadge } from "../src/components/ui";
 
 type SortOption = "latest" | "oldest";
 
@@ -37,14 +37,23 @@ function SelectField<T extends string>({
   return (
     <View style={styles.selectWrap}>
       <Text style={styles.selectLabel}>{label}</Text>
-      <TouchableOpacity style={styles.selectBox} onPress={() => setOpen(true)} activeOpacity={0.7}>
+      <TouchableOpacity
+        style={styles.selectBox}
+        onPress={() => setOpen(true)}
+        activeOpacity={0.7}
+      >
         <Text style={styles.selectValueText} numberOfLines={1}>
           {selectedLabel}
         </Text>
         <Text style={styles.selectChevron}>▾</Text>
       </TouchableOpacity>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
         <Pressable style={styles.modalBackdrop} onPress={() => setOpen(false)}>
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>{label}</Text>
@@ -87,14 +96,21 @@ function SortToggleButton({
   return (
     <View style={styles.sortToggleWrap}>
       <Text style={styles.selectLabel}>Sort</Text>
-      <TouchableOpacity style={styles.sortToggleBtn} onPress={onToggle} activeOpacity={0.7}>
-        <Text style={styles.sortToggleText}>{sortBy === "latest" ? "Latest" : "Oldest"}</Text>
-        <Text style={styles.sortToggleArrow}>{sortBy === "latest" ? "↓" : "↑"}</Text>
+      <TouchableOpacity
+        style={styles.sortToggleBtn}
+        onPress={onToggle}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.sortToggleText}>
+          {sortBy === "latest" ? "Latest" : "Oldest"}
+        </Text>
+        <Text style={styles.sortToggleArrow}>
+          {sortBy === "latest" ? "↓" : "↑"}
+        </Text>
       </TouchableOpacity>
     </View>
   );
 }
-
 
 export default function TechJobsScreen() {
   const [jobs, setJobs] = useState<AssignedJob[]>([]);
@@ -120,7 +136,7 @@ export default function TechJobsScreen() {
         label: cat.name,
       })),
     ],
-    [categories]
+    [categories],
   );
 
   const JOB_STATUSES = [
@@ -133,30 +149,30 @@ export default function TechJobsScreen() {
     "invoiced",
     "paid",
     "cancelled",
-    ] as const;
+  ] as const;
 
-    const formatStatusLabel = (status: string) =>
+  const formatStatusLabel = (status: string) =>
     status
-        .split("_")
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(" ");
+      .split("_")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
 
-    // Fixed status list — not derived from jobs, so all options always show.
-    const statusOptions = useMemo(() => {
+  // Fixed status list — not derived from jobs, so all options always show.
+  const statusOptions = useMemo(() => {
     return [
-        { key: "all", label: "All" },
-        ...JOB_STATUSES.map((s) => ({ key: s, label: formatStatusLabel(s) })),
+      { key: "all", label: "All" },
+      ...JOB_STATUSES.map((s) => ({ key: s, label: formatStatusLabel(s) })),
     ];
-    }, []);
+  }, []);
 
   // Raw status values pulled straight from the jobs list — no grouping/mapping.
-//   const statusOptions = useMemo(() => {
-//     const unique = Array.from(new Set(jobs.map((j) => j.status))).filter(Boolean);
-//     return [
-//       { key: "all", label: "All" },
-//       ...unique.map((s) => ({ key: s, label: s })),
-//     ];
-//   }, [jobs]);
+  //   const statusOptions = useMemo(() => {
+  //     const unique = Array.from(new Set(jobs.map((j) => j.status))).filter(Boolean);
+  //     return [
+  //       { key: "all", label: "All" },
+  //       ...unique.map((s) => ({ key: s, label: s })),
+  //     ];
+  //   }, [jobs]);
 
   const formatDate = (date: Date | null) => {
     if (!date) return "";
@@ -169,7 +185,17 @@ export default function TechJobsScreen() {
   const loadData = useCallback(async () => {
     try {
       setError(null);
-      const jobsRes: AssignedJob[] = (await techJobApi.getAllJobs()) ?? [];
+      const rawJobsRes: any[] = (await techJobApi.getAllJobs()) ?? [];
+
+      // API returns job-assignment objects with the actual job nested under `.job`.
+      // Flatten here so the rest of the screen can treat job fields as top-level.
+      const jobsRes: AssignedJob[] = rawJobsRes
+        .filter((assignment) => assignment?.job)
+        .map((assignment) => ({
+          ...assignment.job,
+          assignment_id: assignment.id,          // keep the assignment id around, in case job-detail needs it
+          assignment_status: assignment.assignment_status,
+        }));
 
       const categoryResponse: any = await categoryApi.getCategories();
       const categoriesRes: ServiceCategory[] = categoryResponse.data ?? [];
@@ -201,25 +227,55 @@ export default function TechJobsScreen() {
     return map;
   }, [categories]);
 
-
   const filteredAndSortedJobs = useMemo(() => {
-    const fromTime = dateFrom?.getTime() ?? null;
+    const fromTime = dateFrom
+      ? new Date(dateFrom.getFullYear(), dateFrom.getMonth(), dateFrom.getDate(), 0, 0, 0).getTime()
+      : null;
     const toTime =
       dateTo != null
         ? new Date(dateTo.getFullYear(), dateTo.getMonth(), dateTo.getDate(), 23, 59, 59).getTime()
         : null;
 
+    // console.log(
+    //   "sample job cat id:",
+    //   jobs[0]?.service_category_id,
+    //   typeof jobs[0]?.service_category_id,
+    // );
+    // console.log(
+    //   "sample category id:",
+    //   categories[0]?.id,
+    //   typeof categories[0]?.id,
+    // );
+    // console.log("current categoryFilter:", categoryFilter);
+
+    // console.log("full job object:", JSON.stringify(jobs[0], null, 2));
+
     const filtered = jobs.filter((job) => {
-      if (categoryFilter !== "all" && String(job.service_category_id) !== categoryFilter) {
-        return false;
+      if (categoryFilter !== "all") {
+        const jobCatId = Number(job.service_category_id);
+        const filterCatId = Number(categoryFilter);
+        if (
+          Number.isNaN(jobCatId) ||
+          Number.isNaN(filterCatId) ||
+          jobCatId !== filterCatId
+        ) {
+          return false;
+        }
       }
 
-      if (statusFilter !== "all" && job.status !== statusFilter) {
+      if (
+        statusFilter !== "all" &&
+        String(job.status ?? "")
+          .trim()
+          .toLowerCase() !== statusFilter.toLowerCase()
+      ) {
         return false;
       }
 
       if (fromTime || toTime) {
-        const scheduledTime = job.scheduled_for ? new Date(job.scheduled_for).getTime() : null;
+        const scheduledTime = job.scheduled_for
+          ? new Date(job.scheduled_for).getTime()
+          : null;
         if (!scheduledTime || isNaN(scheduledTime)) return false;
         if (fromTime && scheduledTime < fromTime) return false;
         if (toTime && scheduledTime > toTime) return false;
@@ -238,7 +294,8 @@ export default function TechJobsScreen() {
   }, [jobs, categoryFilter, statusFilter, sortBy, dateFrom, dateTo]);
 
   const renderItem = ({ item }: { item: AssignedJob }) => {
-    const categoryName = categoryNameById[item.service_category_id] ?? "Service";
+    const categoryName =
+      categoryNameById[item.service_category_id] ?? "Service";
 
     return (
       <TouchableOpacity
@@ -263,7 +320,9 @@ export default function TechJobsScreen() {
 
         <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>📅 Scheduled Date</Text>
-          <Text style={styles.metaValue}>{item.scheduled_for?.split("T")[0] ?? "—"}</Text>
+          <Text style={styles.metaValue}>
+            {item.scheduled_for?.split("T")[0] ?? "—"}
+          </Text>
         </View>
 
         <View style={styles.metaRow}>
@@ -271,13 +330,17 @@ export default function TechJobsScreen() {
           <Text style={styles.metaValue}>#{item.id}</Text>
         </View>
 
-        <TechButton label="View Details" variant='outline' onPress={() =>
-          router.push({
-            pathname: "/job-detail",
-            params: { jobId: String(item.id) },
-          })
-        } loading={loading} />
-
+        <TechButton
+          label="View Details"
+          variant="outline"
+          onPress={() =>
+            router.push({
+              pathname: "/job-detail",
+              params: { jobId: String(item.id) },
+            })
+          }
+          loading={loading}
+        />
       </TouchableOpacity>
     );
   };
@@ -321,7 +384,9 @@ export default function TechJobsScreen() {
 
         <SortToggleButton
           sortBy={sortBy}
-          onToggle={() => setSortBy((prev) => (prev === "latest" ? "oldest" : "latest"))}
+          onToggle={() =>
+            setSortBy((prev) => (prev === "latest" ? "oldest" : "latest"))
+          }
         />
       </View>
 
@@ -329,14 +394,20 @@ export default function TechJobsScreen() {
       <View style={styles.dateRow}>
         <View style={styles.dateInputWrap}>
           <Text style={styles.dateLabel}>Scheduled From</Text>
-          <TouchableOpacity style={styles.dateInput} onPress={() => setShowFromPicker(true)}>
+          <TouchableOpacity
+            style={styles.dateInput}
+            onPress={() => setShowFromPicker(true)}
+          >
             <Text>{dateFrom ? formatDate(dateFrom) : "Select date"}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.dateInputWrap}>
           <Text style={styles.dateLabel}>Scheduled To</Text>
-          <TouchableOpacity style={styles.dateInput} onPress={() => setShowToPicker(true)}>
+          <TouchableOpacity
+            style={styles.dateInput}
+            onPress={() => setShowToPicker(true)}
+          >
             <Text>{dateTo ? formatDate(dateTo) : "Select date"}</Text>
           </TouchableOpacity>
         </View>
@@ -360,12 +431,16 @@ export default function TechJobsScreen() {
         renderItem={renderItem}
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>📭</Text>
             <Text style={styles.emptyTitle}>No jobs found</Text>
-            <Text style={styles.emptyText}>You don't have any jobs matching these filters.</Text>
+            <Text style={styles.emptyText}>
+              You don't have any jobs matching these filters.
+            </Text>
           </View>
         }
       />
