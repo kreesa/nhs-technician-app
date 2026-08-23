@@ -112,6 +112,38 @@ function SortToggleButton({
   );
 }
 
+// Color-coded status pill — purely visual, maps status string to a bg/text pair
+const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
+  created: { bg: "#EFF6FF", text: "#2563EB" },
+  assigned: { bg: "#EFF6FF", text: "#2563EB" },
+  en_route: { bg: "#FEF3C7", text: "#B45309" },
+  arrived: { bg: "#FEF3C7", text: "#B45309" },
+  started: { bg: "#FEF3C7", text: "#B45309" },
+  in_progress: { bg: "#FEF3C7", text: "#B45309" },
+  completed: { bg: "#DCFCE7", text: "#15803D" },
+  invoiced: { bg: "#DCFCE7", text: "#15803D" },
+  paid: { bg: "#DCFCE7", text: "#15803D" },
+  cancelled: { bg: "#FEE2E2", text: "#B91C1C" },
+};
+
+const formatStatusLabel = (status: string) =>
+  status
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+
+// Lightweight icon guess based on category name — purely decorative
+const categoryIcon = (name: string) => {
+  const n = name.toLowerCase();
+  if (n.includes("plumb")) return "🔧";
+  if (n.includes("electric")) return "⚡";
+  if (n.includes("clean")) return "🧹";
+  if (n.includes("paint")) return "🎨";
+  if (n.includes("carpen")) return "🪚";
+  if (n.includes("ac") || n.includes("cool")) return "❄️";
+  return "🛠️";
+};
+
 export default function TechJobsScreen() {
   const [jobs, setJobs] = useState<AssignedJob[]>([]);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
@@ -150,12 +182,6 @@ export default function TechJobsScreen() {
     "paid",
     "cancelled",
   ] as const;
-
-  const formatStatusLabel = (status: string) =>
-    status
-      .split("_")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
 
   // Fixed status list — not derived from jobs, so all options always show.
   const statusOptions = useMemo(() => {
@@ -297,6 +323,12 @@ export default function TechJobsScreen() {
     const categoryName =
       categoryNameById[item.service_category_id] ?? "Service";
 
+    const statusStyle =
+      STATUS_STYLES[String(item.status ?? "").toLowerCase()] ?? {
+        bg: "#F3F4F6",
+        text: "#374151",
+      };
+
     return (
       <TouchableOpacity
         style={styles.jobCard}
@@ -306,29 +338,69 @@ export default function TechJobsScreen() {
             params: { jobId: item.id },
           })
         }
-        activeOpacity={0.8}
+        activeOpacity={0.85}
       >
+        {/* Header */}
         <View style={styles.jobHeader}>
-          <View style={{ flex: 1, marginRight: 10 }}>
-            <Text style={styles.jobTitle}>Service - {categoryName}</Text>
+          <View style={styles.jobHeaderLeft}>
+            <View style={styles.categoryIconWrap}>
+              <Text style={styles.categoryIconText}>
+                {categoryIcon(categoryName)}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.jobTitle} numberOfLines={1}>
+                {categoryName}
+              </Text>
+              <Text style={styles.jobIdSub}>Job #{item.id}</Text>
+            </View>
           </View>
 
-          <TechBadge label={item.status} />
+          <View style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}>
+            <Text style={[styles.statusPillText, { color: statusStyle.text }]}>
+              {formatStatusLabel(String(item.status ?? ""))}
+            </Text>
+          </View>
         </View>
 
-        <Text style={styles.jobDescription}>{item.description}</Text>
+        {/* Description */}
+        {!!item.description && (
+          <View style={styles.descriptionBox}>
+            <Text style={styles.jobDescription} numberOfLines={2}>
+              {item.description}
+            </Text>
+          </View>
+        )}
 
-        <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>📅 Scheduled Date</Text>
-          <Text style={styles.metaValue}>
-            {item.scheduled_for?.split("T")[0] ?? "—"}
-          </Text>
+        {/* Meta grid */}
+        <View style={styles.metaGrid}>
+          <View style={styles.metaCell}>
+            <Text style={styles.metaLabel}>📅 Date</Text>
+            <Text style={styles.metaValue}>
+              {item.scheduled_for?.split("T")[0] ?? "—"}
+            </Text>
+          </View>
+
+          {!!item.scheduled_time_slot && (
+            <View style={styles.metaCell}>
+              <Text style={styles.metaLabel}>🕐 Time</Text>
+              <Text style={styles.metaValue} numberOfLines={1}>
+                {item.scheduled_time_slot}
+              </Text>
+            </View>
+          )}
+
+          {!!item.site_address && (
+            <View style={[styles.metaCell, { flexBasis: "100%" }]}>
+              <Text style={styles.metaLabel}>📍 Address</Text>
+              <Text style={styles.metaValue} numberOfLines={1}>
+                {item.site_address}
+              </Text>
+            </View>
+          )}
         </View>
 
-        <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>🆔 Job No.</Text>
-          <Text style={styles.metaValue}>#{item.id}</Text>
-        </View>
+        <View style={styles.cardDivider} />
 
         <TechButton
           label="View Details"
@@ -691,46 +763,107 @@ const styles = StyleSheet.create({
 
   jobCard: {
     backgroundColor: "#FFF",
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 14,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 16,
     shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
 
   jobHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+
+  jobHeaderLeft: {
+    flexDirection: "row",
     alignItems: "center",
+    flex: 1,
+    marginRight: 10,
+  },
+
+  categoryIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: "#F3F4F6",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+
+  categoryIconText: {
+    fontSize: 18,
   },
 
   jobTitle: {
     fontSize: 16,
     fontWeight: "700",
+    color: "#111827",
+  },
+
+  jobIdSub: {
+    fontSize: 11,
+    color: "#9CA3AF",
+    marginTop: 1,
+  },
+
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+
+  descriptionBox: {
+    marginTop: 12,
+    paddingLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: "#E5E7EB",
   },
 
   jobDescription: {
-    marginTop: 10,
     color: "#6B7280",
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 19,
   },
 
-  metaRow: {
+  metaGrid: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 10,
+    flexWrap: "wrap",
+    marginTop: 14,
+    gap: 10,
+  },
+
+  metaCell: {
+    flexBasis: "47%",
   },
 
   metaLabel: {
-    color: "#6B7280",
-    fontSize: 13,
+    color: "#9CA3AF",
+    fontSize: 11,
+    marginBottom: 2,
   },
 
   metaValue: {
     fontWeight: "600",
     fontSize: 13,
+    color: "#111827",
+  },
+
+  cardDivider: {
+    height: 1,
+    backgroundColor: "#F1F1F1",
+    marginTop: 16,
+    marginBottom: 12,
   },
 
   emptyState: {
