@@ -9,9 +9,10 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Image, Modal, Dimensions 
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { techJobApi } from "../src/services/api";
+import { techJobApi, BASE_URL } from "../src/services/api";
 import { getAllowedTransitions, getStatusLabel, JobStatus } from "../src/constants/jobTransitions";
 import OvertimeLogModal from "../src/components/OvertimeLogModal";
 import {
@@ -30,6 +31,11 @@ import {
   TechRowKV,
 } from "../src/components/ui";
 
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+
+function getMediaUrl(path: string) {
+  return `${BASE_URL}/storage/${path}`;
+}
 
 function confirmCompletion(onConfirm: () => void) {
   Alert.alert(
@@ -53,6 +59,9 @@ export default function JobDetailScreen() {
 
   const [invoice, setInvoice] = useState<InvoiceSummary | null>(null);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
+
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState(0);
 
   const loadJob = useCallback(async () => {
     try {
@@ -124,6 +133,8 @@ export default function JobDetailScreen() {
     job.material_required ?? false
   );
 
+  const media = job.media || [];
+
   const handleGenerateInvoice = async () => {
     setInvoiceLoading(true);
     try {
@@ -192,6 +203,73 @@ export default function JobDetailScreen() {
                     "No description provided"}
                 </Text>
             </TechCard>
+
+            {/* Photos */}
+            <Text style={styles.sectionTitle}>Photos</Text>
+
+            <TechCard>
+              {media.length === 0 ? (
+                <Text style={styles.jobCardSub}>No images uploaded</Text>
+              ) : (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {media.map((m: any, i: number) => (
+                    <TouchableOpacity
+                      key={m.id}
+                      style={styles.photoThumb}
+                      onPress={() => {
+                        setViewerIndex(i);
+                        setViewerVisible(true);
+                      }}
+                    >
+                      <Image
+                        source={{ uri: getMediaUrl(m.path) }}
+                        style={styles.photoThumbImage}
+                        resizeMode="cover"
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+            </TechCard>
+
+            <Modal
+              visible={viewerVisible}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setViewerVisible(false)}
+            >
+              <View style={styles.viewerBackdrop}>
+                <TouchableOpacity
+                  style={styles.viewerClose}
+                  onPress={() => setViewerVisible(false)}
+                >
+                  <Text style={{ color: "#fff", fontSize: 16 }}>✕</Text>
+                </TouchableOpacity>
+
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  contentOffset={{ x: viewerIndex * SCREEN_WIDTH, y: 0 }}
+                >
+                  {media.map((m: any) => (
+                    <View key={m.id} style={{ width: SCREEN_WIDTH, justifyContent: "center" }}>
+                      <Image
+                        source={{ uri: getMediaUrl(m.path) }}
+                        style={styles.viewerImage}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  ))}
+                </ScrollView>
+
+                {media.length > 1 && (
+                  <Text style={styles.viewerCounter}>
+                    {viewerIndex + 1} / {media.length}
+                  </Text>
+                )}
+              </View>
+            </Modal>
 
             {/* Timeline */}
             <Text style={styles.sectionTitle}>
@@ -511,5 +589,50 @@ const styles = StyleSheet.create({
     height: 140,
     alignItems: "center",
     justifyContent: "center",
+  },
+
+  photoThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: TechRadius.md,
+    marginRight: 8,
+    overflow: "hidden",
+    backgroundColor: TechColors.border,
+  },
+  photoThumbImage: {
+    width: "100%",
+    height: "100%",
+  },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.92)",
+    justifyContent: "center",
+  },
+  viewerClose: {
+    position: "absolute",
+    top: 50,
+    right: 20,
+    zIndex: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  viewerImage: {
+    width: SCREEN_WIDTH,
+    height: "80%",
+  },
+  viewerCounter: {
+    position: "absolute",
+    bottom: 40,
+    alignSelf: "center",
+    color: "#fff",
+    fontSize: 13,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
   },
 });
