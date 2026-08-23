@@ -343,12 +343,12 @@ export default function TechJobsScreen() {
         {/* Header */}
         <View style={styles.jobHeader}>
           <View style={styles.jobHeaderLeft}>
-            <View style={styles.categoryIconWrap}>
-              <Text style={styles.categoryIconText}>
-                {categoryIcon(categoryName)}
+            <View style={styles.categoryAvatar}>
+              <Text style={styles.categoryAvatarText}>
+                {categoryName.charAt(0).toUpperCase()}
               </Text>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.jobTitle} numberOfLines={1}>
                 {categoryName}
               </Text>
@@ -400,19 +400,11 @@ export default function TechJobsScreen() {
           )}
         </View>
 
-        <View style={styles.cardDivider} />
-
-        <TechButton
-          label="View Details"
-          variant="outline"
-          onPress={() =>
-            router.push({
-              pathname: "/job-detail",
-              params: { jobId: String(item.id) },
-            })
-          }
-          loading={loading}
-        />
+        {/* Footer link — whole card is already tappable, this is just a visual cue */}
+        <View style={styles.cardFooter}>
+          <Text style={styles.viewDetailsLink}>View Details</Text>
+          <Text style={styles.viewDetailsArrow}>→</Text>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -786,18 +778,19 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
 
-  categoryIconWrap: {
+  categoryAvatar: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: "#E4F4EF",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10,
   },
 
-  categoryIconText: {
-    fontSize: 18,
+  categoryAvatarText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0A5241",
   },
 
   jobTitle: {
@@ -859,11 +852,27 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
 
-  cardDivider: {
-    height: 1,
-    backgroundColor: "#F1F1F1",
-    marginTop: 16,
-    marginBottom: 12,
+  cardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F1F1F1",
+    gap: 4,
+  },
+
+  viewDetailsLink: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: "#0F6E56", // matches the green in your screenshot's button border
+  },
+
+  viewDetailsArrow: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: "#0F6E56",
   },
 
   emptyState: {
