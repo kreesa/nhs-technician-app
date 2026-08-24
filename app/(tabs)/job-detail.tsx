@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { router } from "expo-router";
+import * as Location from "expo-location";
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +13,7 @@ import {
   Image, Modal, Dimensions 
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { techJobApi, BASE_URL } from "../src/services/api";
+import { techJobApi, BASE_URL, techProfileApi } from "../src/services/api";
 import { getAllowedTransitions, getStatusLabel, JobStatus } from "../src/constants/jobTransitions";
 import OvertimeLogModal from "../src/components/OvertimeLogModal";
 import {
@@ -87,6 +88,44 @@ export default function JobDetailScreen() {
     loadJob();
   }, [loadJob]);
 
+  // Share GPS location while job is en route
+  // NOTE: This hook MUST stay above the early `if (loading)` / `if (!job)`
+  // returns below. Hooks must run in the same order on every render — if a
+  // hook sits after a conditional return, it won't run on renders that hit
+  // that return (e.g. the first render while `loading` is true), causing
+  // "Rendered more hooks than during the previous render."
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+
+    if (job?.status === "en_route") {
+      (async () => {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") return;
+
+        sub = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.High,
+            timeInterval: 5000,
+            distanceInterval: 1,
+          },
+          (loc) => {
+            const { latitude, longitude } = loc.coords;
+
+            console.log(`GPS ping: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
+
+            techProfileApi
+              .updateGpsLocation(latitude, longitude, new Date().toISOString())
+              .catch((err) => console.error("GPS ping failed:", err.message));
+          }
+        );
+      })();
+    }
+
+    return () => {
+      sub?.remove();
+    };
+  }, [job?.status]);
+
   const updateStatus = async (status: JobStatus) => {
     if (!job) return;
 
@@ -112,6 +151,20 @@ export default function JobDetailScreen() {
     }
   };
 
+  const handleGenerateInvoice = async () => {
+    setInvoiceLoading(true);
+    try {
+      const data = await techJobApi.generateInvoice(job.id);
+      setInvoice(data);
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Failed to generate invoice.");
+    } finally {
+      setInvoiceLoading(false);
+    }
+  };
+
+  // All hooks are declared above this point. Early returns from here on
+  // are safe — no hook appears after them.
   if (loading) {
     return (
       <View style={styles.center}>
@@ -134,18 +187,6 @@ export default function JobDetailScreen() {
   );
 
   const media = job.media || [];
-
-  const handleGenerateInvoice = async () => {
-    setInvoiceLoading(true);
-    try {
-      const data = await techJobApi.generateInvoice(job.id);
-      setInvoice(data);
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to generate invoice.");
-    } finally {
-      setInvoiceLoading(false);
-    }
-  };                                
 
     return (
         <View style={TechStyles.screen}>
