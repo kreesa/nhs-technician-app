@@ -5,6 +5,9 @@ import { StyleSheet, Text, View, TouchableOpacity, Alert } from "react-native";
 import MapView, { Marker, Polyline, Region } from "react-native-maps";
 import { TechColors, TechSpacing } from "../src/components/theme";
 import { haversineKm, estimateEtaMinutes } from "../src/utils/location";
+import { getDrivingRoute } from "../src/utils/directions";
+
+const REROUTE_THRESHOLD_KM = 0.15; // re-fetch route once tech has moved ~150m
 
 export default function TechTrackingScreen() {
   const { destLat, destLng, jobId } = useLocalSearchParams<{
@@ -20,7 +23,32 @@ export default function TechTrackingScreen() {
 
   const [current, setCurrent] = useState<{ latitude: number; longitude: number } | null>(null);
   const [region, setRegion] = useState<Region | null>(null);
+  const [routeCoords, setRouteCoords] = useState<{ latitude: number; longitude: number }[] | null>(null);
+  const [apiDistanceKm, setApiDistanceKm] = useState<number | null>(null);
+  const [apiDurationMin, setApiDurationMin] = useState<number | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+
   const watchRef = useRef<Location.LocationSubscription | null>(null);
+  const lastRoutedFrom = useRef<{ latitude: number; longitude: number } | null>(null);
+
+  // Fetches (or re-fetches) the driving route from current position to destination
+  const fetchRoute = async (origin: { latitude: number; longitude: number }) => {
+    setRouteLoading(true);
+    const result = await getDrivingRoute(origin, destination);
+    setRouteLoading(false);
+
+    if (result) {
+      setRouteCoords(result.coordinates);
+      setApiDistanceKm(result.distanceKm);
+      setApiDurationMin(result.durationMinutes);
+      lastRoutedFrom.current = origin;
+    } else {
+      // Fall back: no route available, clear so we render straight polyline instead
+      setRouteCoords(null);
+      setApiDistanceKm(null);
+      setApiDurationMin(null);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -32,15 +60,14 @@ export default function TechTrackingScreen() {
         return;
       }
 
-      // Get an initial fix immediately so the map doesn't sit empty
       const initial = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       if (cancelled) return;
 
       const startCoords = { latitude: initial.coords.latitude, longitude: initial.coords.longitude };
       setCurrent(startCoords);
       setRegion(fitRegion(startCoords, destination));
+      fetchRoute(startCoords);
 
-      // Then keep watching for live movement
       watchRef.current = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
@@ -48,7 +75,23 @@ export default function TechTrackingScreen() {
           distanceInterval: 15,
         },
         (loc) => {
-          setCurrent({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
+          const point = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
+          setCurrent(point);
+
+          // Only hit the Directions API again once the tech has moved far enough
+          // that the previous route is stale
+          const movedKm = lastRoutedFrom.current
+            ? haversineKm(
+                lastRoutedFrom.current.latitude,
+                lastRoutedFrom.current.longitude,
+                point.latitude,
+                point.longitude
+              )
+            : Infinity;
+
+          if (movedKm >= REROUTE_THRESHOLD_KM) {
+            fetchRoute(point);
+          }
         }
       );
     })();
@@ -59,8 +102,14 @@ export default function TechTrackingScreen() {
     };
   }, []);
 
-  const distanceKm = current ? haversineKm(current.latitude, current.longitude, destination.latitude, destination.longitude) : null;
-  const etaMinutes = distanceKm != null ? estimateEtaMinutes(distanceKm) : null;
+  const straightDistanceKm = current
+    ? haversineKm(current.latitude, current.longitude, destination.latitude, destination.longitude)
+    : null;
+
+  // Prefer real road distance/ETA from Google; fall back to straight-line estimate
+  const distanceKm = apiDistanceKm ?? straightDistanceKm;
+  const etaMinutes = apiDurationMin ?? (straightDistanceKm != null ? estimateEtaMinutes(straightDistanceKm) : null);
+  const isEstimate = apiDistanceKm == null;
 
   if (!current || !region) {
     return (
@@ -80,17 +129,23 @@ export default function TechTrackingScreen() {
       >
         <Marker coordinate={current} pinColor={TechColors.brand} title="You" />
         <Marker coordinate={destination} pinColor="red" title="Job site" />
-        <Polyline
-          coordinates={[current, destination]}
-          strokeColor={TechColors.brand}
-          strokeWidth={3}
-          lineDashPattern={[6, 4]}
-        />
+        {routeCoords ? (
+          <Polyline coordinates={routeCoords} strokeColor={TechColors.brand} strokeWidth={4} />
+        ) : (
+          <Polyline
+            coordinates={[current, destination]}
+            strokeColor={TechColors.brand}
+            strokeWidth={3}
+            lineDashPattern={[6, 4]}
+          />
+        )}
       </MapView>
 
       <View style={styles.infoBar}>
         <Text style={styles.infoText}>
           {distanceKm != null ? `${distanceKm.toFixed(1)} km` : "—"} away · ETA {etaMinutes ?? "—"} min
+          {isEstimate ? " (estimate)" : ""}
+          {routeLoading ? " · updating route…" : ""}
         </Text>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>Close</Text>
@@ -100,7 +155,6 @@ export default function TechTrackingScreen() {
   );
 }
 
-// Fits both points in view with padding
 function fitRegion(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): Region {
   const latDelta = Math.abs(a.latitude - b.latitude) * 1.8 || 0.02;
   const lngDelta = Math.abs(a.longitude - b.longitude) * 1.8 || 0.02;
