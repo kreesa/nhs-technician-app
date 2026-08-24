@@ -1,6 +1,9 @@
 import Constants from "expo-constants";
 
-type LatLng = { latitude: number; longitude: number };
+type LatLng = {
+  latitude: number;
+  longitude: number;
+};
 
 export interface RouteResult {
   coordinates: LatLng[];
@@ -8,79 +11,249 @@ export interface RouteResult {
   durationMinutes: number;
 }
 
-function decodePolyline(encoded: string): LatLng[] {
-  const points: LatLng[] = [];
-  let index = 0;
-  let lat = 0;
-  let lng = 0;
-
-  while (index < encoded.length) {
-    let b: number;
-    let shift = 0;
-    let result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    const dlat = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
-    lat += dlat;
-
-    shift = 0;
-    result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20);
-    const dlng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
-    lng += dlng;
-
-    points.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
-  }
-  return points;
-}
-
 const GOOGLE_MAPS_API_KEY: string | undefined =
   Constants.expoConfig?.android?.config?.googleMaps?.apiKey;
 
+/**
+ * Google Maps Routes API
+ *
+ * Calculates a driving route between two coordinates.
+ */
 export async function getDrivingRoute(
   origin: LatLng,
   destination: LatLng
 ): Promise<RouteResult | null> {
   if (!GOOGLE_MAPS_API_KEY) {
-    // Was console.warn — bumped to console.error so it's not silently missed.
-    console.error("[Directions] No googleMaps.apiKey found in app config — falling back to straight line");
+    console.error(
+      "[Directions] No Google Maps API key found in app config."
+    );
+
     return null;
   }
 
   const url =
-    `https://maps.googleapis.com/maps/api/directions/json` +
-    `?origin=${origin.latitude},${origin.longitude}` +
-    `&destination=${destination.latitude},${destination.longitude}` +
-    `&mode=driving&key=${GOOGLE_MAPS_API_KEY}`;
+    "https://routes.googleapis.com/directions/v2:computeRoutes";
+
+  const body = {
+    origin: {
+      location: {
+        latLng: {
+          latitude: origin.latitude,
+          longitude: origin.longitude,
+        },
+      },
+    },
+
+    destination: {
+      location: {
+        latLng: {
+          latitude: destination.latitude,
+          longitude: destination.longitude,
+        },
+      },
+    },
+
+    travelMode: "DRIVE",
+
+    routingPreference: "TRAFFIC_AWARE",
+
+    languageCode: "en-US",
+
+    units: "METRIC",
+  };
 
   try {
-    const res = await fetch(url);
-    const data = await res.json();
+    const response = await fetch(url, {
+      method: "POST",
 
-    if (data.status !== "OK" || !data.routes?.length) {
-      // This is almost certainly where you're landing — log the full
-      // status + error_message so we know exactly why Google rejected it.
-      console.error("[Directions] API error:", data.status, "-", data.error_message ?? "(no error_message)");
+      headers: {
+        "Content-Type": "application/json",
+
+        "X-Goog-Api-Key": GOOGLE_MAPS_API_KEY,
+
+        "X-Goog-FieldMask":
+          "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
+      },
+
+      body: JSON.stringify(body),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      console.error(
+        "[Directions] Routes API error:",
+        response.status,
+        data?.error?.message ?? data
+      );
+
+      return null;
+    }
+
+    if (!data.routes?.length) {
+      console.error(
+        "[Directions] No route returned by Routes API."
+      );
+
       return null;
     }
 
     const route = data.routes[0];
-    const leg = route.legs[0];
+
+    /*
+     * Distance
+     *
+     * Routes API returns distance in meters.
+     */
+    const distanceMeters = route.distanceMeters ?? 0;
+
+    /*
+     * Duration
+     *
+     * Routes API returns duration as a protobuf duration string.
+     *
+     * Example:
+     * "123s"
+     * "123.456s"
+     */
+    const durationSeconds = parseDuration(route.duration);
+
+    /*
+     * Encoded polyline returned by Routes API.
+     *
+     * Routes API uses Google's standard encoded polyline format,
+     * which we decode below for react-native-maps.
+     */
+    const encodedPolyline =
+      route.polyline?.encodedPolyline;
+
+    if (!encodedPolyline) {
+      console.error(
+        "[Directions] Route returned without polyline."
+      );
+
+      return null;
+    }
+
+    const coordinates = decodePolyline(encodedPolyline);
+
+    if (!coordinates.length) {
+      console.error(
+        "[Directions] Failed to decode route polyline."
+      );
+
+      return null;
+    }
 
     return {
-      coordinates: decodePolyline(route.overview_polyline.points),
-      distanceKm: leg.distance.value / 1000,
-      durationMinutes: Math.round(leg.duration.value / 60),
+      coordinates,
+
+      distanceKm: distanceMeters / 1000,
+
+      durationMinutes: Math.round(
+        durationSeconds / 60
+      ),
     };
-  } catch (err) {
-    console.error("[Directions] Fetch failed:", err);
+  } catch (error) {
+    console.error(
+      "[Directions] Fetch failed:",
+      error
+    );
+
     return null;
   }
+}
+
+/**
+ * Convert Google's protobuf Duration format into seconds.
+ *
+ * Examples:
+ *
+ * "120s"       -> 120
+ * "120.5s"     -> 120.5
+ * "3600s"      -> 3600
+ */
+function parseDuration(
+  duration: string | undefined
+): number {
+  if (!duration) {
+    return 0;
+  }
+
+  const seconds = parseFloat(
+    duration.replace("s", "")
+  );
+
+  return Number.isFinite(seconds)
+    ? seconds
+    : 0;
+}
+
+/**
+ * Decode Google's encoded polyline.
+ *
+ * Returns coordinates compatible with react-native-maps.
+ */
+function decodePolyline(
+  encoded: string
+): LatLng[] {
+  const points: LatLng[] = [];
+
+  let index = 0;
+  let latitude = 0;
+  let longitude = 0;
+
+  while (index < encoded.length) {
+    let shift = 0;
+    let result = 0;
+    let byte: number;
+
+    /*
+     * Decode latitude
+     */
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+
+      result |=
+        (byte & 0x1f) << shift;
+
+      shift += 5;
+    } while (byte >= 0x20);
+
+    const deltaLatitude =
+      result & 1
+        ? ~(result >> 1)
+        : result >> 1;
+
+    latitude += deltaLatitude;
+
+    /*
+     * Decode longitude
+     */
+    shift = 0;
+    result = 0;
+
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+
+      result |=
+        (byte & 0x1f) << shift;
+
+      shift += 5;
+    } while (byte >= 0x20);
+
+    const deltaLongitude =
+      result & 1
+        ? ~(result >> 1)
+        : result >> 1;
+
+    longitude += deltaLongitude;
+
+    points.push({
+      latitude: latitude / 1e5,
+      longitude: longitude / 1e5,
+    });
+  }
+
+  return points;
 }
