@@ -1,4 +1,3 @@
-import * as Location from "expo-location";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -22,7 +21,7 @@ import {
   TechCard
 } from "../src/components/ui";
 import { useTechAuth } from "../src/context/TechAuthContext";
-import { summaryApi, techJobApi, techProfileApi } from "../src/services/api";
+import { summaryApi, techJobApi } from "../src/services/api";
 import {
   AssignedJob,
   MonthlySummary
@@ -47,9 +46,7 @@ export default function DashboardScreen() {
   const { technician, updateTechnician, signOut } = useTechAuth();
   const [todayJobs, setTodayJobs] = useState<AssignedJob[]>([]);
   const [summary, setSummary] = useState<MonthlySummary | null>(null);
-  const [available, setAvailable] = useState(technician?.is_available ?? true);
   const [refreshing, setRefreshing] = useState(false);
-  const [availLoading, setAvailLoading] = useState(false);
 
   const initials =
     technician?.full_name
@@ -76,49 +73,6 @@ export default function DashboardScreen() {
     }
   }, []);
 
-  // Share GPS location while available
-  useEffect(() => {
-    let sub: Location.LocationSubscription | null = null;
-    if (available) {
-      (async () => {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") return;
-        sub = await Location.watchPositionAsync(
-          {
-            accuracy: Location.Accuracy.High,
-            timeInterval: 5000,
-            distanceInterval: 0,
-          },
-          (loc) => {
-            techProfileApi
-              .updateGpsLocation(loc.coords.latitude, loc.coords.longitude, new Date().toISOString()
-            )
-              .catch((err) => console.error("GPS ping failed:", err.message));
-          },
-        );
-      })();
-    }
-    return () => {
-      sub?.remove();
-    };
-  }, [available]);
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const toggleAvailability = async (val: boolean) => {
-    setAvailLoading(true);
-    try {
-      await techProfileApi.setAvailability(val);
-      setAvailable(val);
-      updateTechnician({ is_available: val });
-    } catch (err: any) {
-      Alert.alert("Error", err.message);
-    } finally {
-      setAvailLoading(false);
-    }
-  };
 
   const handleSignOut = () =>
     Alert.alert("Sign out", "Are you sure?", [
@@ -146,31 +100,7 @@ export default function DashboardScreen() {
           />
         }
       >
-        {/* Availability Toggle */}
-        {/* 
-        <TechCard>
-          <View style={styles.availRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <StatusDot active={available} />
-              <View>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: TechColors.text }}>
-                  {available ? 'Available for jobs' : 'Not available'}
-                </Text>
-                <Text style={{ fontSize: 11, color: TechColors.text3, marginTop: 1 }}>
-                  {available ? 'GPS sharing is active' : 'You won\'t receive new assignments'}
-                </Text>
-              </View>
-            </View>
-            <Switch
-              value={available}
-              onValueChange={toggleAvailability}
-              disabled={availLoading}
-              trackColor={{ false: '#CBD5E1', true: TechColors.green }}
-              thumbColor={TechColors.white}
-            />
-          </View>
-        </TechCard>
-        */}
+        
         {/* Monthly Summary */}
         {summary && (
           <View>
