@@ -41,7 +41,6 @@ function decodePolyline(encoded: string): LatLng[] {
   return points;
 }
 
-// Pull the same key you already declared under android.config.googleMaps.apiKey in app.json
 const GOOGLE_MAPS_API_KEY: string | undefined =
   Constants.expoConfig?.android?.config?.googleMaps?.apiKey;
 
@@ -50,7 +49,8 @@ export async function getDrivingRoute(
   destination: LatLng
 ): Promise<RouteResult | null> {
   if (!GOOGLE_MAPS_API_KEY) {
-    console.warn("No googleMaps.apiKey found in app config — falling back to straight line");
+    // Was console.warn — bumped to console.error so it's not silently missed.
+    console.error("[Directions] No googleMaps.apiKey found in app config — falling back to straight line");
     return null;
   }
 
@@ -65,7 +65,9 @@ export async function getDrivingRoute(
     const data = await res.json();
 
     if (data.status !== "OK" || !data.routes?.length) {
-      console.warn("Directions API error:", data.status, data.error_message);
+      // This is almost certainly where you're landing — log the full
+      // status + error_message so we know exactly why Google rejected it.
+      console.error("[Directions] API error:", data.status, "-", data.error_message ?? "(no error_message)");
       return null;
     }
 
@@ -78,7 +80,7 @@ export async function getDrivingRoute(
       durationMinutes: Math.round(leg.duration.value / 60),
     };
   } catch (err) {
-    console.warn("Directions API fetch failed:", err);
+    console.error("[Directions] Fetch failed:", err);
     return null;
   }
 }

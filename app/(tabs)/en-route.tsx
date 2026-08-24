@@ -27,11 +27,11 @@ export default function TechTrackingScreen() {
   const [apiDistanceKm, setApiDistanceKm] = useState<number | null>(null);
   const [apiDurationMin, setApiDurationMin] = useState<number | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
 
   const watchRef = useRef<Location.LocationSubscription | null>(null);
   const lastRoutedFrom = useRef<{ latitude: number; longitude: number } | null>(null);
 
-  // Fetches (or re-fetches) the driving route from current position to destination
   const fetchRoute = async (origin: { latitude: number; longitude: number }) => {
     setRouteLoading(true);
     const result = await getDrivingRoute(origin, destination);
@@ -43,7 +43,6 @@ export default function TechTrackingScreen() {
       setApiDurationMin(result.durationMinutes);
       lastRoutedFrom.current = origin;
     } else {
-      // Fall back: no route available, clear so we render straight polyline instead
       setRouteCoords(null);
       setApiDistanceKm(null);
       setApiDurationMin(null);
@@ -78,8 +77,6 @@ export default function TechTrackingScreen() {
           const point = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
           setCurrent(point);
 
-          // Only hit the Directions API again once the tech has moved far enough
-          // that the previous route is stale
           const movedKm = lastRoutedFrom.current
             ? haversineKm(
                 lastRoutedFrom.current.latitude,
@@ -106,7 +103,6 @@ export default function TechTrackingScreen() {
     ? haversineKm(current.latitude, current.longitude, destination.latitude, destination.longitude)
     : null;
 
-  // Prefer real road distance/ETA from Google; fall back to straight-line estimate
   const distanceKm = apiDistanceKm ?? straightDistanceKm;
   const etaMinutes = apiDurationMin ?? (straightDistanceKm != null ? estimateEtaMinutes(straightDistanceKm) : null);
   const isEstimate = apiDistanceKm == null;
@@ -126,6 +122,7 @@ export default function TechTrackingScreen() {
         initialRegion={region}
         showsUserLocation
         showsMyLocationButton
+        showsPointsOfInterest={false}
       >
         <Marker coordinate={current} pinColor={TechColors.brand} title="You" />
         <Marker coordinate={destination} pinColor="red" title="Job site" />
@@ -142,15 +139,61 @@ export default function TechTrackingScreen() {
       </MapView>
 
       <View style={styles.infoBar}>
-        <Text style={styles.infoText}>
-          {distanceKm != null ? `${distanceKm.toFixed(1)} km` : "—"} away · ETA {etaMinutes ?? "—"} min
-          {isEstimate ? " (estimate)" : ""}
-          {routeLoading ? " · updating route…" : ""}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text style={styles.infoText}>
+              {distanceKm != null ? `${distanceKm.toFixed(1)} km` : "—"} away · ETA {etaMinutes ?? "—"} min
+            </Text>
+            <TouchableOpacity onPress={() => setShowInfo((v) => !v)}>
+              <Text style={styles.infoIcon}>ⓘ</Text>
+            </TouchableOpacity>
+          </View>
+
+          {isEstimate && (
+            <Text style={styles.estimateNote}>
+              Straight-line estimate — live route unavailable
+              {routeLoading ? " · retrying…" : ""}
+            </Text>
+          )}
+        </View>
+
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backText}>Close</Text>
         </TouchableOpacity>
       </View>
+
+      {showInfo && (
+        <View style={styles.explainerCard}>
+          <TouchableOpacity style={styles.explainerClose} onPress={() => setShowInfo(false)}>
+            <Text style={{ color: TechColors.text2, fontSize: 13 }}>✕</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.explainerTitle}>How this is calculated</Text>
+
+          <Text style={styles.explainerLabel}>
+            {isEstimate ? "Currently showing: Straight-line estimate" : "Currently showing: Real driving route"}
+          </Text>
+
+          <Text style={styles.explainerBody}>
+            <Text style={{ fontWeight: "600" }}>Straight-line estimate: </Text>
+            We measure the direct distance between two GPS points — like stretching
+            a string across a map between you and the job site, ignoring roads and
+            turns entirely. Time is guessed from that distance using a rough average
+            city speed. It's fast and always works, but it's not what you'll actually
+            drive.
+          </Text>
+
+          <Text style={[styles.explainerBody, { marginTop: 8 }]}>
+            <Text style={{ fontWeight: "600" }}>Real driving route: </Text>
+            When available, we ask Google's{" "}
+            <Text style={{ fontWeight: "600" }}>Directions API</Text> (Google Maps
+            Platform) for the actual road path a car would take — following real
+            streets, one-way rules, and turns — along with a realistic driving time
+            based on typical road speeds. This is more accurate but needs a working
+            connection to Google's servers.
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -187,6 +230,31 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   infoText: { fontSize: 13, fontWeight: "600", color: TechColors.text },
+  infoIcon: { fontSize: 13, color: TechColors.text2 },
+  estimateNote: { fontSize: 11, color: "#B45309", marginTop: 3 },
   backBtn: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: TechColors.brand, borderRadius: 8 },
   backText: { color: "#fff", fontWeight: "600", fontSize: 12 },
+  explainerCard: {
+    position: "absolute",
+    bottom: 90,
+    left: TechSpacing.lg,
+    right: TechSpacing.lg,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  explainerClose: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    padding: 4,
+  },
+  explainerTitle: { fontSize: 14, fontWeight: "700", color: TechColors.text, marginBottom: 8 },
+  explainerLabel: { fontSize: 12, fontWeight: "600", color: TechColors.brand, marginBottom: 8 },
+  explainerBody: { fontSize: 12, color: TechColors.text2, lineHeight: 18 },
 });
