@@ -47,6 +47,7 @@ export default function DashboardScreen() {
   const [todayJobs, setTodayJobs] = useState<AssignedJob[]>([]);
   const [summary, setSummary] = useState<MonthlySummary | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const initials =
     technician?.full_name
@@ -70,9 +71,13 @@ export default function DashboardScreen() {
       console.error(e);
     } finally {
       setRefreshing(false);
+      setLoading(false);
     }
   }, []);
 
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleSignOut = () =>
     Alert.alert("Sign out", "Are you sure?", [
