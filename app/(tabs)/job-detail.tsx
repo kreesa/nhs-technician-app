@@ -33,11 +33,110 @@ import {
   JobStatus,
 } from "../src/constants/jobTransitions";
 import { BASE_URL, techJobApi, techProfileApi } from "../src/services/api";
+import { useTechAuth } from "../src/context/TechAuthContext";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-function getMediaUrl(path: string) {
-  return `${BASE_URL}/api/files/${path}`;
+// Fetches the real image bytes for one media item from /api/files/{path}
+// (which returns { file: "<base64>" }) and returns a data URI once loaded.
+// Standalone component (not a hook called inside .map()) so each thumbnail
+// gets its own independent fetch + state, respecting the Rules of Hooks.
+function MediaThumb({
+  m,
+  token,
+  onPress,
+  style,
+}: {
+  m: any;
+  token: string | null;
+  onPress: () => void;
+  style: any;
+}) {
+  const [uri, setUri] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      if (!token) return;
+      try {
+        const res = await fetch(`${BASE_URL}/api/files/${m.path}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json();
+        if (!cancelled) {
+          if (data?.file) {
+            setUri(`data:${m.mime_type || "image/jpeg"};base64,${data.file}`);
+          } else {
+            setFailed(true);
+          }
+        }
+      } catch (e) {
+        console.log("Media fetch failed:", m.id, e);
+        if (!cancelled) setFailed(true);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  return (
+    <TouchableOpacity style={style} onPress={onPress}>
+      {uri ? (
+        <Image
+          resizeMode="cover"
+          onError={(e) =>
+            console.log("Image decode failed:", m.id, e.nativeEvent.error)
+          }
+        <View style={[styles.photoThumbImage, styles.photoThumbFallback]}>
+          <Text style={{ fontSize: 10, color: TechColors.text2 }}>
+            Failed
+          </Text>
+        <View style={[styles.photoThumbImage, styles.photoThumbFallback]}>
+          <ActivityIndicator size="small" />
+        </View>
+      )}
+}
+
+// Same pattern for the fullscreen viewer image.
+function MediaViewerImage({ m, token }: { m: any; token: string | null }) {
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      if (!token) return;
+      try {
+        });
+        const data = await res.json();
+        if (!cancelled && data?.file) {
+          setUri(`data:${m.mime_type || "image/jpeg"};base64,${data.file}`);
+        }
+      } catch (e) {
+        console.log("Media fetch failed:", m.id, e);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [m.path, token]);
+
+  return (
+    <View style={{ width: SCREEN_WIDTH, justifyContent: "center" }}>
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={styles.viewerImage}
+          resizeMode="contain"
+        />
+      ) : (
+        <ActivityIndicator size="large" color="#fff" />
+      )}
+    </View>
+  );
 }
 
 function confirmCompletion(onConfirm: () => void) {
@@ -53,6 +152,7 @@ function confirmCompletion(onConfirm: () => void) {
 
 export default function JobDetailScreen() {
   const { jobId } = useLocalSearchParams<{ jobId: string }>();
+  const { token } = useTechAuth();
 
   const [job, setJob] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -112,11 +212,6 @@ export default function JobDetailScreen() {
           },
           (loc) => {
             const { latitude, longitude } = loc.coords;
-
-            console.log(
-              `GPS ping: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
-            );
-
             techProfileApi
               .updateGpsLocation(latitude, longitude, new Date().toISOString())
               .catch((err) => console.error("GPS ping failed:", err.message));
@@ -132,14 +227,10 @@ export default function JobDetailScreen() {
 
   const updateStatus = async (status: JobStatus) => {
     if (!job) return;
-
     try {
       setUpdating(true);
-
       await techJobApi.transitionJob(job.id, status);
-
       await loadJob();
-
       Alert.alert("Success", `${getStatusLabel(status)} updated successfully.`);
     } catch (e) {
       console.error("Transition Error:", e);
@@ -211,9 +302,7 @@ export default function JobDetailScreen() {
         <TechCard>
           <View style={styles.jobCardMeta}>
             <Text style={styles.jobMeta}>🕐 {job.scheduled_time_slot}</Text>
-
             <Text style={styles.jobMeta}>📍 {job.site_address}</Text>
-
             <Text style={styles.jobMeta}>
               📅 {new Date(job.scheduled_for).toDateString()}
             </Text>
@@ -236,33 +325,18 @@ export default function JobDetailScreen() {
             <Text style={styles.jobCardSub}>No images uploaded</Text>
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {media.map((m: any, i: number) => {
-                const uri = getMediaUrl(m.path);
-                console.log("Media URI:", uri);
-                return (
-                  <TouchableOpacity
-                    key={m.id}
-                    style={styles.photoThumb}
-                    onPress={() => {
-                      setViewerIndex(i);
-                      setViewerVisible(true);
-                    }}
-                  >
-                    <Image
-                      source={{ uri }}
-                      style={styles.photoThumbImage}
-                      resizeMode="cover"
-                      onError={(e) =>
-                        console.log(
-                          "Image load failed:",
-                          uri,
-                          e.nativeEvent.error,
-                        )
-                      }
-                    />
-                  </TouchableOpacity>
-                );
-              })}
+              {media.map((m: any, i: number) => (
+                <MediaThumb
+                  key={m.id}
+                  m={m}
+                  token={token}
+                  style={styles.photoThumb}
+                  onPress={() => {
+                    setViewerIndex(i);
+                    setViewerVisible(true);
+                  }}
+                />
+              ))}
             </ScrollView>
           )}
         </TechCard>
@@ -288,16 +362,7 @@ export default function JobDetailScreen() {
               contentOffset={{ x: viewerIndex * SCREEN_WIDTH, y: 0 }}
             >
               {media.map((m: any) => (
-                <View
-                  key={m.id}
-                  style={{ width: SCREEN_WIDTH, justifyContent: "center" }}
-                >
-                  <Image
-                    source={{ uri: getMediaUrl(m.path) }}
-                    style={styles.viewerImage}
-                    resizeMode="contain"
-                  />
-                </View>
+                <MediaViewerImage key={m.id} m={m} token={token} />
               ))}
             </ScrollView>
 
@@ -318,17 +383,14 @@ export default function JobDetailScreen() {
               Assigned:{" "}
               {job.created_at ? new Date(job.created_at).toLocaleString() : "-"}
             </Text>
-
             <Text style={styles.jobMeta}>
               Arrived:{" "}
               {job.arrived_at ? new Date(job.arrived_at).toLocaleString() : "-"}
             </Text>
-
             <Text style={styles.jobMeta}>
               Started:{" "}
               {job.started_at ? new Date(job.started_at).toLocaleString() : "-"}
             </Text>
-
             <Text style={styles.jobMeta}>
               Completed:{" "}
               {job.completed_at
@@ -503,9 +565,7 @@ export default function JobDetailScreen() {
           visible={overtimeModalVisible}
           jobId={jobId}
           onClose={() => setOvertimeModalVisible(false)}
-          onSuccess={() => {
-            // refresh logs if needed
-          }}
+          onSuccess={() => {}}
         />
 
         {/* Available Actions */}
@@ -530,7 +590,6 @@ export default function JobDetailScreen() {
                     <Text style={styles.jobCardTitle}>
                       {getStatusLabel(status)}
                     </Text>
-
                     <Text style={styles.jobArrow}>Continue →</Text>
                   </View>
                 </TouchableOpacity>
@@ -549,7 +608,6 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     gap: 12,
   },
-
   sectionTitle: {
     fontSize: 13,
     fontWeight: "600",
@@ -557,29 +615,24 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 4,
   },
-
   jobCardTitle: {
     fontSize: 14,
     fontWeight: "600",
     color: TechColors.text,
   },
-
   jobCardSub: {
     fontSize: 12,
     color: TechColors.text2,
     marginTop: 4,
     lineHeight: 18,
   },
-
   jobCardMeta: {
     gap: 6,
   },
-
   jobMeta: {
     fontSize: 12,
     color: TechColors.text2,
   },
-
   jobCard: {
     backgroundColor: TechColors.cardBg,
     borderRadius: TechRadius.xl,
@@ -587,26 +640,22 @@ const styles = StyleSheet.create({
     borderWidth: 0.5,
     borderColor: TechColors.border,
   },
-
   jobCardFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-
   jobArrow: {
     fontSize: 12,
     color: TechColors.brand,
     fontWeight: "500",
   },
-
   mapPh: {
     backgroundColor: "#d4e8c8",
     height: 140,
     alignItems: "center",
     justifyContent: "center",
   },
-
   photoThumb: {
     width: 72,
     height: 72,
@@ -618,6 +667,10 @@ const styles = StyleSheet.create({
   photoThumbImage: {
     width: "100%",
     height: "100%",
+  },
+  photoThumbFallback: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   viewerBackdrop: {
     flex: 1,
