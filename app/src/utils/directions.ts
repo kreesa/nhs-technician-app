@@ -12,7 +12,14 @@ export interface RouteResult {
 }
 
 const GOOGLE_MAPS_API_KEY: string | undefined =
-  Constants.expoConfig?.android?.config?.googleMaps?.apiKey;
+  // Constants.expoConfig?.android?.config?.googleMaps?.apiKey;
+    //   fix(maps): expose Google Maps key via extra for JS runtime access
+
+    // android.config.googleMaps.apiKey wasn't reliably readable through
+    // Constants.expoConfig in production builds. Added a copy under
+    // expo.extra so JS code (Routes API calls) can read it consistently
+    // across expo start and built APKs.
+  Constants.expoConfig?.extra?.googleMapsApiKey;
 
 /**
  * Google Maps Routes API
