@@ -81,26 +81,37 @@ function MediaThumb({
     return () => {
       cancelled = true;
     };
+  }, [m.path, token]);
+
   return (
     <TouchableOpacity style={style} onPress={onPress}>
       {uri ? (
         <Image
+          source={{ uri }}
+          style={styles.photoThumbImage}
           resizeMode="cover"
           onError={(e) =>
             console.log("Image decode failed:", m.id, e.nativeEvent.error)
           }
+        />
+      ) : failed ? (
         <View style={[styles.photoThumbImage, styles.photoThumbFallback]}>
           <Text style={{ fontSize: 10, color: TechColors.text2 }}>
             Failed
           </Text>
+        </View>
+      ) : (
         <View style={[styles.photoThumbImage, styles.photoThumbFallback]}>
           <ActivityIndicator size="small" />
         </View>
       )}
+    </TouchableOpacity>
+  );
 }
 
 // Same pattern for the fullscreen viewer image.
 function MediaViewerImage({ m, token }: { m: any; token: string | null }) {
+  const [uri, setUri] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +119,8 @@ function MediaViewerImage({ m, token }: { m: any; token: string | null }) {
     async function load() {
       if (!token) return;
       try {
+        const res = await fetch(`${BASE_URL}/api/files/${m.path}`, {
+          headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();
         if (!cancelled && data?.file) {
@@ -169,13 +182,7 @@ export default function JobDetailScreen() {
   const loadJob = useCallback(async () => {
     try {
       const response = await techJobApi.getJobDetail(Number(jobId));
-
-      // Handles both:
-      // { data: {...} }
-      // {...}
       const data = response?.data ?? response;
-
-      // If API returns an assignment object containing job
       setJob(data.job ?? data);
     } catch (e) {
       console.error("Load Job Error:", e);
