@@ -117,6 +117,18 @@ export async function logout() {
   await removeToken();
 }
 
+export async function forgotPassword(email: string, device_name: string) {
+  const data = await request<any>("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({
+      email,
+      device_name,
+    }),
+  });
+
+  return data;
+}
+
 // technician_id
 const getTechnicianId = async (): Promise<number | null> => {
   const tech = await AsyncStorage.getItem("tech_auth_user");
@@ -198,7 +210,7 @@ export const techJobApi = {
     jobId: number,
     signatureUrl: string,
   ): Promise<AssignedJob> =>
-    request(`/api/service-requests/${jobId}/signature`, {
+    request(`/api/jobs/${jobId}`, {
       method: "PUT",
       body: JSON.stringify({
         customer_confirmation_signature: signatureUrl,

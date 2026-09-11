@@ -15,7 +15,7 @@ import {
 import { TechColors } from "../src/components/theme";
 import { TechButton } from "../src/components/ui";
 import { useTechAuth } from "../src/context/TechAuthContext";
-import { login } from "../src/services/api";
+import { login, forgotPassword } from "../src/services/api";
 import { getDeviceName } from "../src/services/device";
 
 export default function LoginScreen() {
@@ -27,6 +27,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
 
   const [secureText, setSecureText] = useState(true);
+
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   const validateEmail = (email: string) => /\S+@\S+\.\S+/.test(email);
   const validatePassword = (pass: string) => pass.length >= 8;
@@ -64,6 +66,27 @@ export default function LoginScreen() {
       Alert.alert("Login failed", err.message || "Unable to login.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email) {
+      Alert.alert("Email required", "Please enter your email address first.");
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const data = await forgotPassword(email, "technician-app");
+      Alert.alert("Check your email", data.message);
+    } catch (err: any) {
+      const message =
+        err?.errors?.email?.[0] ||
+        err?.message ||
+        "Something went wrong. Please try again.";
+      Alert.alert("Error", message);
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -112,8 +135,10 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.forgotWrap}>
-            <Text style={styles.forgotText}>Forgot Password</Text>
+          <TouchableOpacity style={styles.forgotWrap} onPress={handleForgotPassword} disabled={forgotLoading}>
+            <Text style={styles.forgotText}>
+              {forgotLoading ? "Sending..." : "Forgot Password"}
+            </Text>
           </TouchableOpacity>
 
           <TechButton
