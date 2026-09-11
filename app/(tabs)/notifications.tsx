@@ -69,7 +69,7 @@ export default function NotificationsScreen() {
         pathname: "/job-detail",
         params: { jobId: String(item.data.data.job_id) },
     })
-    
+
   };
 
   const handleDelete = async (item: NotificationItem) => {
@@ -82,6 +82,29 @@ export default function NotificationsScreen() {
     } catch (err: any) {
       setNotifications(prev); // revert
       Alert.alert("Error", err?.message || "Failed to delete notification.");
+    }
+  };
+
+  const handleToggleRead = (item: NotificationItem) => {
+    setMenuFor(null);
+
+    if (item.read_at) {
+        // Mark as unread — client-side only, no API support yet
+        setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, read_at: null } : n)),
+        );
+    } else {
+        // Mark as read — persists via API
+        setNotifications((prev) =>
+        prev.map((n) =>
+            n.id === item.id ? { ...n, read_at: new Date().toISOString() } : n,
+        ),
+        );
+        markNotificationRead(item.id).catch(() => {
+        setNotifications((prev) =>
+            prev.map((n) => (n.id === item.id ? { ...n, read_at: null } : n)),
+        );
+        });
     }
   };
 
@@ -134,23 +157,37 @@ export default function NotificationsScreen() {
         visible={!!menuFor}
         animationType="fade"
         onRequestClose={() => setMenuFor(null)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setMenuFor(null)}
         >
-          <View style={styles.menu}>
+        <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setMenuFor(null)}
+        >
+            <View style={styles.menu}>
             <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => menuFor && handleDelete(menuFor)}
+                style={styles.menuItem}
+                onPress={() => menuFor && handleToggleRead(menuFor)}
             >
-              <Ionicons name="trash-outline" size={18} color="#e53935" />
-              <Text style={styles.menuItemText}>Delete</Text>
+                <Ionicons
+                name={menuFor?.read_at ? "mail-unread-outline" : "mail-open-outline"}
+                size={18}
+                color="#333"
+                />
+                <Text style={[styles.menuItemText, { color: "#333" }]}>
+                {menuFor?.read_at ? "Mark as unread" : "Mark as read"}
+                </Text>
             </TouchableOpacity>
-          </View>
+
+            <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => menuFor && handleDelete(menuFor)}
+            >
+                <Ionicons name="trash-outline" size={18} color="#e53935" />
+                <Text style={styles.menuItemText}>Delete</Text>
+            </TouchableOpacity>
+            </View>
         </TouchableOpacity>
-      </Modal>
+        </Modal>
     </View>
   );
 }
