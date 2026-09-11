@@ -339,3 +339,54 @@ export const techUploadApi = {
     return response.json();
   },
 };
+
+/* ===========================================================
+   NOTIFICATION
+=========================================================== */
+export interface NotificationItem {
+  id: string;
+  data: {
+    event: string;
+    title: string;
+    message: string;
+    data: {
+      job_id: number;
+      [key: string]: any;
+    };
+  };
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationsResponse {
+  data: NotificationItem[];
+  meta: {
+    current_page: number;
+    last_page: number;
+    total: number;
+  };
+  unread_count: number;
+}
+
+export async function getNotifications(page: number = 1) {
+  const data = await request<NotificationsResponse>(
+    `/api/notifications?page=${page}`,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function deleteNotification(notificationId: string) {
+  const data = await request<any>(`/api/notifications/${notificationId}`, {
+    method: "DELETE",
+  });
+  return data;
+}
+
+export async function markNotificationRead(notificationId: string) {
+  const data = await request<any>(
+    `/api/notifications/${notificationId}/read`,
+    { method: "PATCH" },
+  );
+  return data;
+}
