@@ -15,17 +15,10 @@ import {
   TechSpacing,
   TechStyles,
 } from "../src/components/theme";
-import {
-  SummaryTile,
-  TechBadge,
-  TechCard
-} from "../src/components/ui";
+import { SummaryTile, TechBadge, TechCard } from "../src/components/ui";
 import { useTechAuth } from "../src/context/TechAuthContext";
 import { summaryApi, techJobApi } from "../src/services/api";
-import {
-  AssignedJob,
-  MonthlySummary
-} from "../src/types";
+import { AssignedJob, MonthlySummary } from "../src/types";
 
 function jobStatusVariant(status: string) {
   switch (status) {
@@ -63,10 +56,13 @@ export default function DashboardScreen() {
       console.log("jobs:", jobs);
       setTodayJobs(jobs);
 
+      const backlogs = await techJobApi.getBacklogJobs();
+      console.log("backlogs:", backlogs);
+      setTodayJobs(backlogs);
+
       const sum = await summaryApi.getMonthlySummary();
       console.log("summary:", sum);
       setSummary(sum);
-
     } catch (e) {
       console.error(e);
     } finally {
@@ -105,7 +101,6 @@ export default function DashboardScreen() {
           />
         }
       >
-        
         {/* Monthly Summary */}
         {summary && (
           <View>
@@ -174,9 +169,7 @@ export default function DashboardScreen() {
               >
                 <View style={styles.jobCardTop}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.jobCardTitle}>
-                      Service # {job.id}
-                    </Text>
+                    <Text style={styles.jobCardTitle}>Service # {job.id}</Text>
 
                     <Text style={styles.jobCardSub} numberOfLines={1}>
                       {job.description}
@@ -218,6 +211,76 @@ export default function DashboardScreen() {
           })
         )}
 
+        {/* Backlog Jobs */}
+        <Text style={styles.sectionTitle}>Backlog</Text>
+        {todayJobs.length === 0 ? (
+          <TechCard>
+            <View style={{ alignItems: "center", paddingVertical: 20 }}>
+              <Text style={{ fontSize: 36, marginBottom: 8 }}>📭</Text>
+              <Text style={{ color: TechColors.text2, fontSize: 14 }}>
+                No backlog jobs
+              </Text>
+            </View>
+          </TechCard>
+        ) : (
+          todayJobs.map((item) => {
+            const job = item.job;
+
+            return (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.jobCard}
+                onPress={() =>
+                  router.push({
+                    pathname: "/job-detail",
+                    params: { jobId: String(job.id) },
+                  })
+                }
+                activeOpacity={0.82}
+              >
+                <View style={styles.jobCardTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.jobCardTitle}>Service # {job.id}</Text>
+
+                    <Text style={styles.jobCardSub} numberOfLines={1}>
+                      {job.description}
+                    </Text>
+                  </View>
+
+                  <TechBadge
+                    label={job.status}
+                    variant={jobStatusVariant(job.status) as any}
+                  />
+                </View>
+
+                <View style={styles.jobCardMeta}>
+                  <Text style={styles.jobMeta}>
+                    🕐 {job.scheduled_time_slot}
+                  </Text>
+
+                  <Text style={styles.jobMeta}>📍 {job.site_address}</Text>
+                </View>
+
+                <View style={styles.jobCardFooter}>
+                  {/* <Text style={styles.jobFee}>
+                    NPR {job.original_estimate_amount ?? "-"}
+                  </Text> */}
+
+                  <TouchableOpacity
+                    onPress={() =>
+                      router.push({
+                        pathname: "/job-detail",
+                        params: { jobId: String(job.id) },
+                      })
+                    }
+                  >
+                    <Text style={styles.jobArrow}>View details →</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        )}
       </ScrollView>
     </View>
   );

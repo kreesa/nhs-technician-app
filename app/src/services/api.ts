@@ -192,7 +192,13 @@ export const techJobApi = {
     const response = await request(`/api/technicians/${technicianId}/assigned-jobs`);
     return response.data;
   },
- 
+
+  getBacklogJobs: async (): Promise<AssignedJob[]> => {
+    const technicianId = await getTechnicianId();
+    // console.log("Technician ID:", technicianId);
+    const response = await request(`/api/technicians/${technicianId}/assigned-jobs?all=false&with_backlog=true`);
+    return response.data;
+  },
 
   getJobDetail: (jobId: number): Promise<AssignedJob> =>
     request(`/api/jobs/${jobId}`),
