@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { TechPageHeader, TechButton } from "../src/components/ui";
 import { TechColors, TechStyles, TechSpacing } from "../src/components/theme";
 import { techJobApi } from "../src/services/api";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 
 
 export default function SignatureCapture() {

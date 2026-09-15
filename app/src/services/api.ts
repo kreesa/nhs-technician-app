@@ -40,9 +40,11 @@ export async function removeToken() {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
 
+  const isFormData = options.body instanceof FormData;
+
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(token
       ? {
           Authorization: `Bearer ${token}`,
@@ -55,7 +57,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     headers,
   });
-
 
   const data = await response.json().catch(() => ({}));
 
@@ -310,45 +311,6 @@ export const summaryApi = {
 
     console.log('monthly summary', response);
     return response.data;
-  },
-};
-
-/* ===========================================================
-   FILE UPLOAD
-=========================================================== */
-
-export const techUploadApi = {
-  uploadImage: async (
-    uri: string,
-    type = "image/jpeg",
-  ): Promise<{ url: string }> => {
-    const token = await getToken();
-
-    const formData = new FormData();
-
-    formData.append("file", {
-      uri,
-      type,
-      name: `upload_${Date.now()}.jpg`,
-    } as any);
-
-    const response = await fetch(`${BASE_URL}/api/upload`, {
-      method: "POST",
-      headers: {
-        ...(token
-          ? {
-              Authorization: `Bearer ${token}`,
-            }
-          : {}),
-      },
-      body: formData,
-    });
-
-    if (!response.ok) {
-      throw new Error("Upload failed");
-    }
-
-    return response.json();
   },
 };
 
