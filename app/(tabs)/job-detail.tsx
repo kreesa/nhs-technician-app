@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import OvertimeLogModal from "../src/components/OvertimeLogModal";
+import MediaImage, { MediaViewerModal, ViewerState } from "../src/components/MediaImage";
 import {
   TechColors,
   TechRadius,
@@ -37,120 +38,6 @@ import { useTechAuth } from "../src/context/TechAuthContext";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-// Fetches the real image bytes for one media item from /api/files/{path}
-// (which returns { file: "<base64>" }) and returns a data URI once loaded.
-// Standalone component (not a hook called inside .map()) so each thumbnail
-// gets its own independent fetch + state, respecting the Rules of Hooks.
-function MediaThumb({
-  m,
-  token,
-  onPress,
-  style,
-}: {
-  m: any;
-  token: string | null;
-  onPress: () => void;
-  style: any;
-}) {
-  const [uri, setUri] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      if (!token) return;
-      try {
-        const res = await fetch(`${BASE_URL}/api/files/${m.path}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await res.json();
-        if (!cancelled) {
-          if (data?.file) {
-            setUri(`data:${m.mime_type || "image/jpeg"};base64,${data.file}`);
-          } else {
-            setFailed(true);
-          }
-        }
-      } catch (e) {
-        console.log("Media fetch failed:", m.id, e);
-        if (!cancelled) setFailed(true);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [m.path, token]);
-
-  return (
-    <TouchableOpacity style={style} onPress={onPress}>
-      {uri ? (
-        <Image
-          source={{ uri }}
-          style={styles.photoThumbImage}
-          resizeMode="cover"
-          onError={(e) =>
-            console.log("Image decode failed:", m.id, e.nativeEvent.error)
-          }
-        />
-      ) : failed ? (
-        <View style={[styles.photoThumbImage, styles.photoThumbFallback]}>
-          <Text style={{ fontSize: 10, color: TechColors.text2 }}>
-            Failed
-          </Text>
-        </View>
-      ) : (
-        <View style={[styles.photoThumbImage, styles.photoThumbFallback]}>
-          <ActivityIndicator size="small" />
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-}
-
-// Same pattern for the fullscreen viewer image.
-function MediaViewerImage({ m, token }: { m: any; token: string | null }) {
-  const [uri, setUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      if (!token) return;
-      try {
-        const res = await fetch(`${BASE_URL}/api/files/${m.path}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await res.json();
-        if (!cancelled && data?.file) {
-          setUri(`data:${m.mime_type || "image/jpeg"};base64,${data.file}`);
-        }
-      } catch (e) {
-        console.log("Media fetch failed:", m.id, e);
-      }
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [m.path, token]);
-
-  return (
-    <View style={{ width: SCREEN_WIDTH, justifyContent: "center" }}>
-      {uri ? (
-        <Image
-          source={{ uri }}
-          style={styles.viewerImage}
-          resizeMode="contain"
-        />
-      ) : (
-        <ActivityIndicator size="large" color="#fff" />
-      )}
-    </View>
-  );
-}
 
 function confirmCompletion(onConfirm: () => void) {
   Alert.alert(
@@ -176,8 +63,7 @@ export default function JobDetailScreen() {
   const [invoice, setInvoice] = useState<InvoiceSummary | null>(null);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
 
-  const [viewerVisible, setViewerVisible] = useState(false);
-  const [viewerIndex, setViewerIndex] = useState(0);
+  const [viewer, setViewer] = useState<ViewerState>(null);
 
   const loadJob = useCallback(async () => {
     try {
@@ -337,53 +223,18 @@ export default function JobDetailScreen() {
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {media.map((m: any, i: number) => (
-                <MediaThumb
+                <MediaImage
                   key={m.id}
                   m={m}
                   token={token}
+                  mode="thumb"
                   style={styles.photoThumb}
-                  onPress={() => {
-                    setViewerIndex(i);
-                    setViewerVisible(true);
-                  }}
+                  onPress={() => setViewer({ list: media, index: i })}
                 />
               ))}
             </ScrollView>
           )}
         </TechCard>
-
-        <Modal
-          visible={viewerVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setViewerVisible(false)}
-        >
-          <View style={styles.viewerBackdrop}>
-            <TouchableOpacity
-              style={styles.viewerClose}
-              onPress={() => setViewerVisible(false)}
-            >
-              <Text style={{ color: "#fff", fontSize: 16 }}>✕</Text>
-            </TouchableOpacity>
-
-            <ScrollView
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              contentOffset={{ x: viewerIndex * SCREEN_WIDTH, y: 0 }}
-            >
-              {media.map((m: any) => (
-                <MediaViewerImage key={m.id} m={m} token={token} />
-              ))}
-            </ScrollView>
-
-            {media.length > 1 && (
-              <Text style={styles.viewerCounter}>
-                {viewerIndex + 1} / {media.length}
-              </Text>
-            )}
-          </View>
-        </Modal>
 
         {/* Timeline */}
         <Text style={styles.sectionTitle}>Timeline</Text>
@@ -565,33 +416,17 @@ export default function JobDetailScreen() {
 
         {job.status === "paid" && signatureMedia && (
           <TechCard>
-            <MediaThumb
+            <MediaImage
               m={signatureMedia}
               token={token}
+              mode="thumb"
               style={styles.photoThumb}
-              onPress={() => setViewerVisible(true)}
+              onPress={() => setViewer({ list: [signatureMedia], index: 0 })}
             />
           </TechCard>
         )}
 
-        <Modal
-          visible={viewerVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setViewerVisible(false)}
-        >
-          <View style={styles.viewerBackdrop}>
-            <TouchableOpacity
-              style={styles.viewerClose}
-              onPress={() => setViewerVisible(false)}
-            >
-              <Text style={{ color: "#fff", fontSize: 16 }}>✕</Text>
-            </TouchableOpacity>
-
-            <MediaViewerImage m={signatureMedia} token={token} />
-          </View>
-        </Modal>
-
+        <MediaViewerModal viewer={viewer} token={token} onClose={() => setViewer(null)} />
 
         {/* Log Time Duration - Overtime */}
         {(job.status === "started" || job?.status === "in_progress") && (
