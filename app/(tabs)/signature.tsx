@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { TechPageHeader, TechButton } from "../src/components/ui";
 import { TechColors, TechStyles, TechSpacing } from "../src/components/theme";
 import { techJobApi } from "../src/services/api";
+import * as FileSystem from "expo-file-system";
 
 
 export default function SignatureCapture() {
@@ -19,10 +20,16 @@ export default function SignatureCapture() {
   const handleBegin = () => setHasSigned(true);
 
   // Called with base64 PNG data URI when user taps "confirm" inside the pad
+  // Called with base64 PNG data URI when user taps "confirm" inside the pad
   const handleOK = async (signature: string) => {
     setSaving(true);
     try {
-      await techJobApi.uploadSignature(servId, signature);
+      const base64Data = signature.replace(/^data:image\/png;base64,/, "");
+      const fileUri = `${FileSystem.cacheDirectory}signature_${servId}.png`;
+      await FileSystem.writeAsStringAsync(fileUri, base64Data, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      await techJobApi.uploadSignature(servId, fileUri);
       Alert.alert("Signed", "Signature saved successfully.");
       router.back();
     } catch (err: any) {

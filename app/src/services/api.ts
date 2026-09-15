@@ -206,16 +206,22 @@ export const techJobApi = {
       body: JSON.stringify({ status }),
     }),
 
-  uploadSignature: (
-    jobId: number,
-    signatureUrl: string,
-  ): Promise<AssignedJob> =>
-    request(`/api/jobs/${jobId}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        customer_confirmation_signature: signatureUrl,
-      }),
-    }),
+    uploadSignature: (
+      jobId: number,
+      signatureUrl: string,
+    ): Promise<AssignedJob> => {
+      const formData = new FormData();
+      formData.append("digital_signature", {
+        uri: signatureUrl,
+        name: `signature_${jobId}.png`,
+        type: "image/png",
+      } as any);
+
+      return request(`/api/jobs/${jobId}/digital-signature`, {
+        method: "POST",
+        body: formData,
+      });
+    },
 
     // Generates (or fetches, if already generated) the invoice for a completed job
     generateInvoice: async (jobId: number): Promise<InvoiceSummary> => {
