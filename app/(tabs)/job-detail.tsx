@@ -282,7 +282,11 @@ export default function JobDetailScreen() {
     job.material_required ?? false,
   );
 
-  const media = job.media || [];
+  // Issue Images
+  // const media = job.media || [];
+  const media = job.media?.filter((m) => m.collection === "issue") || [];
+  // Signature Image
+  const signatureMedia = job.media?.find((m) => m.collection === "digital_signature");
 
   return (
     <View style={TechStyles.screen}>
@@ -531,7 +535,7 @@ export default function JobDetailScreen() {
         )}
 
         {/* Confirmation Signature from Customer */}
-        {job.status === "paid" && !job.signature_path && (
+        {job.status === "paid" && !signatureMedia && (
           <TechCard label="Confirmation Signature">
             <View style={{ padding: 14 }}>
               <Text
@@ -555,6 +559,39 @@ export default function JobDetailScreen() {
             </View>
           </TechCard>
         )}
+
+        {/* Signature Photos */}
+        <Text style={styles.sectionTitle}>Signature</Text>
+
+        {job.status === "paid" && signatureMedia && (
+          <TechCard>
+            <MediaThumb
+              m={signatureMedia}
+              token={token}
+              style={styles.photoThumb}
+              onPress={() => setViewerVisible(true)}
+            />
+          </TechCard>
+        )}
+
+        <Modal
+          visible={viewerVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setViewerVisible(false)}
+        >
+          <View style={styles.viewerBackdrop}>
+            <TouchableOpacity
+              style={styles.viewerClose}
+              onPress={() => setViewerVisible(false)}
+            >
+              <Text style={{ color: "#fff", fontSize: 16 }}>✕</Text>
+            </TouchableOpacity>
+
+            <MediaViewerImage m={signatureMedia} token={token} />
+          </View>
+        </Modal>
+
 
         {/* Log Time Duration - Overtime */}
         {(job.status === "started" || job?.status === "in_progress") && (
