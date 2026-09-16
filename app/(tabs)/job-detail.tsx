@@ -5,17 +5,18 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  Image,
-  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
+import MediaImage, {
+  MediaViewerModal,
+  ViewerState,
+} from "../src/components/MediaImage";
 import OvertimeLogModal from "../src/components/OvertimeLogModal";
-import MediaImage, { MediaViewerModal, ViewerState } from "../src/components/MediaImage";
 import {
   TechColors,
   TechRadius,
@@ -33,8 +34,8 @@ import {
   getStatusLabel,
   JobStatus,
 } from "../src/constants/jobTransitions";
-import { BASE_URL, techJobApi, techProfileApi } from "../src/services/api";
 import { useTechAuth } from "../src/context/TechAuthContext";
+import { techJobApi, techProfileApi } from "../src/services/api";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -412,7 +413,7 @@ export default function JobDetailScreen() {
         )}
 
         {/* Signature Photos */}
-        <Text style={styles.sectionTitle}>Signature</Text>
+        {job.status === "paid" && signatureMedia && ( <Text style={styles.sectionTitle}>Signature</Text> )}
 
         {job.status === "paid" && signatureMedia && (
           <TechCard>
@@ -426,7 +427,11 @@ export default function JobDetailScreen() {
           </TechCard>
         )}
 
-        <MediaViewerModal viewer={viewer} token={token} onClose={() => setViewer(null)} />
+        <MediaViewerModal
+          viewer={viewer}
+          token={token}
+          onClose={() => setViewer(null)}
+        />
 
         {/* Log Time Duration - Overtime */}
         {(job.status === "started" || job?.status === "in_progress") && (
