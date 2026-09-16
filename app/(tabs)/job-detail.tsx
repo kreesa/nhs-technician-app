@@ -199,6 +199,9 @@ export default function JobDetailScreen() {
 
         <TechCard>
           <View style={styles.jobCardMeta}>
+            <Text style={styles.jobMeta}>
+              🆔 Job # {job.id}
+            </Text>
             <Text style={styles.jobMeta}>🕐 {job.scheduled_time_slot}</Text>
             <Text style={styles.jobMeta}>📍 {job.site_address}</Text>
             <Text style={styles.jobMeta}>
