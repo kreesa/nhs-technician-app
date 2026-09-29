@@ -1,44 +1,61 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { addOvertimeLog } from '../services/api';
-import { formatTime12h, formatDateKey, getDefaultOvertimeStart } from '../utils/time';
+import { formatTime12h, formatDateKey } from '../utils/time';
+
+type PickerField = 'date' | 'start' | 'end' | null;
 
 interface Props {
   visible: boolean;
   jobId: string | number;
+  initialDate?: Date;
+  initialStart?: Date;
+  initialEnd?: Date;
   onClose: () => void;
   onSuccess?: () => void;
 }
 
-export default function OvertimeLogModal({ visible, jobId, onClose, onSuccess }: Props) {
-  const [startTime, setStartTime] = useState<Date>(getDefaultOvertimeStart());
-  const [showPicker, setShowPicker] = useState(false);
+const minutesOfDay = (d: Date) => d.getHours() * 60 + d.getMinutes();
+
+export default function OvertimeLogModal({
+  visible, jobId, initialDate, initialStart, initialEnd, onClose, onSuccess,
+}: Props) {
+  const [date, setDate] = useState(new Date());
+  const [start, setStart] = useState(new Date());
+  const [end, setEnd] = useState(new Date());
+  const [picker, setPicker] = useState<PickerField>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleTimeChange = (event: any, selected?: Date) => {
-    setShowPicker(false);
-    if (selected) setStartTime(selected);
+  // Reset to preselected values (or "now") every time the modal opens
+  useEffect(() => {
+    if (!visible) return;
+    const now = new Date();
+    setDate(initialDate ?? now);
+    setStart(initialStart ?? now);
+    setEnd(initialEnd ?? now);
+    setPicker(null);
+  }, [visible]);
+
+  const handleChange = (_: any, selected?: Date) => {
+    const field = picker;
+    setPicker(null);
+    if (!selected || !field) return;
+    if (field === 'date') setDate(selected);
+    else if (field === 'start') setStart(selected);
+    else setEnd(selected);
   };
 
   const handleSubmit = async () => {
-    const endTime = new Date(); // captured at submission
-
-    if (endTime <= startTime) {
+    if (minutesOfDay(end) <= minutesOfDay(start)) {
       Alert.alert('Invalid time', 'End time must be after start time.');
       return;
     }
-
     setSubmitting(true);
     try {
-      const dateKey = formatDateKey(new Date());
-      await addOvertimeLog(jobId, dateKey, [
-        {
-          start_time: formatTime12h(startTime),
-          end_time: formatTime12h(endTime),
-        },
+      await addOvertimeLog(jobId, formatDateKey(date), [
+        { start_time: formatTime12h(start), end_time: formatTime12h(end) },
       ]);
-      Alert.alert('Success', 'Time Duration log added.');
       onSuccess?.();
       onClose();
     } catch (err: any) {
@@ -48,31 +65,34 @@ export default function OvertimeLogModal({ visible, jobId, onClose, onSuccess }:
     }
   };
 
+  const Field = ({ label, value, field }: { label: string; value: string; field: PickerField }) => (
+    <View style={styles.row}>
+      <Text style={styles.label}>{label}</Text>
+      <TouchableOpacity style={styles.box} onPress={() => setPicker(field)}>
+        <Text style={styles.boxText}>{value}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const pickerValue = picker === 'date' ? date : picker === 'start' ? start : end;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
           <Text style={styles.title}>Add Time Duration Log</Text>
 
-          <View style={styles.row}>
-            <Text style={styles.label}>Start Time</Text>
-            <TouchableOpacity style={styles.timeBox} onPress={() => setShowPicker(true)}>
-              <Text style={styles.timeText}>{formatTime12h(startTime)}</Text>
-            </TouchableOpacity>
-          </View>
+          <Field label="Date" value={formatDateKey(date)} field="date" />
+          <Field label="Start Time" value={formatTime12h(start)} field="start" />
+          <Field label="End Time" value={formatTime12h(end)} field="end" />
 
-          <View style={styles.row}>
-            <Text style={styles.label}>End Time</Text>
-            <Text style={styles.timeTextStatic}>{formatTime12h(new Date())} (now)</Text>
-          </View>
-
-          {showPicker && (
+          {picker && (
             <DateTimePicker
-              value={startTime}
-              mode="time"
+              value={pickerValue}
+              mode={picker === 'date' ? 'date' : 'time'}
               is24Hour={false}
               display="default"
-              onChange={handleTimeChange}
+              onChange={handleChange}
             />
           )}
 
@@ -96,9 +116,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '600', marginBottom: 16 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   label: { fontSize: 15, color: '#333' },
-  timeBox: { paddingVertical: 8, paddingHorizontal: 14, backgroundColor: '#f0f0f0', borderRadius: 8 },
-  timeText: { fontSize: 15, fontWeight: '500' },
-  timeTextStatic: { fontSize: 15, color: '#666' },
+  box: { paddingVertical: 8, paddingHorizontal: 14, backgroundColor: '#f0f0f0', borderRadius: 8 },
+  boxText: { fontSize: 15, fontWeight: '500' },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 20, gap: 12 },
   cancelBtn: { paddingVertical: 10, paddingHorizontal: 16 },
   cancelText: { color: '#666' },

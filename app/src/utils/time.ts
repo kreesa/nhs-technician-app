@@ -14,9 +14,3 @@ export function formatDateKey(date: Date): string {
   const day = date.getDate().toString().padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
-
-export function getDefaultOvertimeStart(): Date {
-  const d = new Date();
-  d.setHours(18, 0, 0, 0); // 6:00 PM today
-  return d;
-}
