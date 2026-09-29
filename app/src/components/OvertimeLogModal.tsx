@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { addOvertimeLog } from '../services/api';
-import { formatTime12h, formatDateKey } from '../utils/time';
+import { formatTime12h, formatDateKey, combineDateAndTime  } from '../utils/time';
 
 type PickerField = 'date' | 'start' | 'end' | null;
 
@@ -41,10 +41,28 @@ export default function OvertimeLogModal({
     const field = picker;
     setPicker(null);
     if (!selected || !field) return;
-    if (field === 'date') setDate(selected);
-    else if (field === 'start') setStart(selected);
-    else setEnd(selected);
+
+    const now = new Date();
+
+    if (field === 'date') {
+      setDate(selected);
+      // if the new date is today, pull any later-than-now times back to now
+      setStart((s) => (combineDateAndTime(selected, s) > now ? now : s));
+      setEnd((e) => (combineDateAndTime(selected, e) > now ? now : e));
+      return;
+    }
+
+    // time fields: clamp to now if the chosen time is in the future on the selected date
+    const value = combineDateAndTime(date, selected) > now ? now : selected;
+    if (field === 'start') setStart(value);
+    else setEnd(value);
   };
+
+  const now = new Date();
+  if (combineDateAndTime(date, start) > now || combineDateAndTime(date, end) > now) {
+    Alert.alert('Invalid time', 'Time cannot be in the future.');
+    return;
+  }
 
   const handleSubmit = async () => {
     if (minutesOfDay(end) <= minutesOfDay(start)) {
@@ -92,6 +110,7 @@ export default function OvertimeLogModal({
               mode={picker === 'date' ? 'date' : 'time'}
               is24Hour={false}
               display="default"
+              maximumDate={picker === 'date' ? new Date() : undefined}
               onChange={handleChange}
             />
           )}

@@ -15,6 +15,11 @@ export function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export function combineDateAndTime(date: Date, time: Date): Date {
+  const d = new Date(date);
+  d.setHours(time.getHours(), time.getMinutes(), 0, 0);
+  return d;
+}
 
 export function parseTime12hToMinutes(t: string): number {
   const m = t.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
