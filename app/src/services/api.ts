@@ -274,6 +274,16 @@ export async function addOvertimeLog(
   //   (e.g. if it takes (endpoint, method, body) as separate args instead)
 }
 
+// to list workinghours log
+export type WorkingHoursLog = Record<string, OvertimeEntry[]>;
+
+export async function getOvertimeLogs(jobId: string | number): Promise<WorkingHoursLog> {
+  const res = await request(`/api/jobs/${jobId}/logs`, { method: 'GET' });
+  // adjust to your response shape, e.g. res.data.working_hours_log
+  return res?.working_hours_log ?? {};
+}
+
+
 
 /* ===========================================================
    MATERIALS

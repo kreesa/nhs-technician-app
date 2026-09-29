@@ -35,7 +35,8 @@ import {
   JobStatus,
 } from "../src/constants/jobTransitions";
 import { useTechAuth } from "../src/context/TechAuthContext";
-import { techJobApi, techProfileApi } from "../src/services/api";
+import { techJobApi, techProfileApi, getOvertimeLogs, WorkingHoursLog } from "../src/services/api";
+import { formatDuration, parseTime12hToMinutes } from '../src/utils/time';
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -60,6 +61,7 @@ export default function JobDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [overtimeModalVisible, setOvertimeModalVisible] = useState(false);
+  const [overtimeLogs, setOvertimeLogs] = useState<WorkingHoursLog>({});
 
   const [invoice, setInvoice] = useState<InvoiceSummary | null>(null);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
@@ -83,6 +85,18 @@ export default function JobDetailScreen() {
   useEffect(() => {
     loadJob();
   }, [loadJob]);
+
+  const loadLogs = useCallback(async () => {
+    try {
+      setOvertimeLogs(await getOvertimeLogs(jobId));
+    } catch {
+      // ignore, the card shows the empty state
+    }
+  }, [jobId]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
 
   // Share GPS location while job is en route
   // NOTE: This hook MUST stay above the early `if (loading)` / `if (!job)`
@@ -310,6 +324,51 @@ export default function JobDetailScreen() {
             </View>
           </TechCard>
         )}
+
+        {/* Work Time Logs */}
+        <TechCard label="Work Time Logs">
+          <View style={{ padding: 14 }}>
+            {Object.keys(overtimeLogs).filter((d) => overtimeLogs[d]?.length).length === 0 ? (
+              <TechRowKV label="Logs" value="No time logs yet" last />
+            ) : (
+              Object.entries(overtimeLogs)
+                .filter(([, entries]) => entries?.length)
+                .sort(([a], [b]) => b.localeCompare(a))
+                .map(([date, entries], dayIdx, days) => (
+                  <View
+                    key={date}
+                    style={
+                      dayIdx > 0
+                        ? {
+                            borderTopWidth: 1,
+                            borderTopColor: TechColors.borderMd ?? "#D1D5DB",
+                            marginTop: 8,
+                            paddingTop: 10,
+                          }
+                        : undefined
+                    }
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: "#6B7280", marginBottom: 6 }}>
+                      {date}
+                    </Text>
+                    {[...entries]
+                      .sort(
+                        (a, b) =>
+                          parseTime12hToMinutes(a.start_time) - parseTime12hToMinutes(b.start_time)
+                      )
+                      .map((e, i, arr) => (
+                        <TechRowKV
+                          key={`${date}-${i}`}
+                          label={`${e.start_time} – ${e.end_time}`}
+                          value={formatDuration(e.start_time, e.end_time)}
+                          last={dayIdx === days.length - 1 && i === arr.length - 1}
+                        />
+                      ))}
+                  </View>
+                ))
+            )}
+          </View>
+        </TechCard>
 
         {/* Invoice Generation */}
         {job.status === "completed" && (
