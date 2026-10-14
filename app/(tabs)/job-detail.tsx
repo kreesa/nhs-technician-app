@@ -37,6 +37,7 @@ import {
 import { useTechAuth } from "../src/context/TechAuthContext";
 import { techJobApi, techProfileApi, getOvertimeLogs, WorkingHoursLog } from "../src/services/api";
 import { formatDuration, parseTime12hToMinutes } from '../src/utils/time';
+import PaymentQRCard from "../src/components/PaymentQRCard";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -447,6 +448,9 @@ export default function JobDetailScreen() {
             )}
           </TechCard>
         )}
+
+        {/* Generated ESEWA QR */}
+        {job.status === 'invoiced' && <PaymentQRCard jobId={job.id} />}
 
         {/* Confirmation Signature from Customer */}
         {job.status === "paid" && !signatureMedia && (

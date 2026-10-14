@@ -374,3 +374,27 @@ export async function markNotificationRead(notificationId: string) {
   );
   return data;
 }
+
+/* ===========================================================
+   ESEWA QR
+=========================================================== */
+export type EsewaQr = {
+  invoiceId: number;
+  paymentId: number;
+  transactionUuid: string;
+  amount: string;
+  qrPayload: string;
+  qrCodeDataUri: string;
+  expiresAt: string;
+};
+
+export const paymentQrApi = {
+  getEsewaIntentQr: async (jobId: number | string): Promise<EsewaQr> => {
+    const res: any = await request(`/api/technician/jobs/${jobId}/invoice/esewa-intent-qr`, {
+      method: "POST",
+    });
+    const payload = res?.data ?? res;
+    if (!payload?.qrCodeDataUri) throw new Error("qrCodeDataUri missing in response");
+    return payload;
+  },
+};
